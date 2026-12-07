@@ -1,0 +1,177 @@
+#!/usr/bin/env node
+/* ============================================================
+   方言档案馆 · 自建服务器
+   - 纯 JS JSON 存储（零原生依赖，任何 Node 版本都能跑）
+   - 音频/附件存本地磁盘
+   - 上传用管理员口令登录（无邮箱验证）
+   - 专家免登录只读 + 在线播放
+   ============================================================ */
+'use strict';
+
+const express = require('express');
+const multer = require('multer');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const PORT = process.env.PORT || 3000;
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
+const DB_PATH = path.join(DATA_DIR, 'corpus.json');
+
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+fs.mkdirSync(path.join(UPLOAD_DIR, 'audio'), { recursive: true });
+fs.mkdirSync(path.join(UPLOAD_DIR, 'attachment'), { recursive: true });
+
+/* ---------- 配置：管理员口令 ---------- */
+const configPath = path.join(DATA_DIR, 'config.json');
+let config = {
+  adminPassword: process.env.ADMIN_PASSWORD || 'fangyan',
+  tokenSecret: crypto.randomBytes(32).toString('hex')
+};
+if (fs.existsSync(configPath)) {
+  try { config = Object.assign(config, JSON.parse(fs.readFileSync(configPath, 'utf8'))); } catch (e) { /* 用默认 */ }
+}
+fs.writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf8');
+
+function hashPassword(pw) {
+  return crypto.createHash('sha256').update('fangyan-salt::' + pw).digest('hex');
+}
+const adminHash = hashPassword(config.adminPassword);
+const sessions = new Map(); // token -> expire
+
+function makeToken() {
+  const t = crypto.randomBytes(24).toString('hex');
+  sessions.set(t, Date.now() + 1000 * 60 * 60 * 24 * 30); // 30 天
+  return t;
+}
+function isAuthed(req) {
+  const t = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  return t && sessions.has(t) && sessions.get(t) > Date.now();
+}
+function requireAuth(req, res, next) {
+  if (!isAuthed(req)) return res.status(401).json({ error: '请先登录管理入口' });
+  next();
+}
+
+/* ---------- JSON 存储 ---------- */
+let materials = [];
+if (fs.existsSync(DB_PATH)) {
+  try { materials = JSON.parse(fs.readFileSync(DB_PATH, 'utf8')) || []; } catch (e) { materials = []; }
+}
+function saveDB() {
+  const tmp = DB_PATH + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(materials, null, 2), 'utf8');
+  fs.renameSync(tmp, DB_PATH);
+}
+
+/* ---------- 上传 ---------- */
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const kind = (file.fieldname === 'audio') ? 'audio' : 'attachment';
+    cb(null, path.join(UPLOAD_DIR, kind));
+  },
+  filename: (req, file, cb) => {
+    const ext = (path.extname(file.originalname) || '').toLowerCase().slice(0, 12);
+    cb(null, Date.now().toString(36) + '_' + crypto.randomBytes(4).toString('hex') + ext);
+  }
+});
+const upload = multer({ storage, limits: { fileSize: 1024 * 1024 * 200 } });
+
+/* ---------- 应用 ---------- */
+const app = express();
+app.use(express.json({ limit: '10mb' }));
+
+// 网页文件：优先 public/，否则根目录
+const PUBLIC_DIR = fs.existsSync(path.join(__dirname, 'public', 'index.html'))
+  ? path.join(__dirname, 'public')
+  : __dirname;
+app.use(express.static(PUBLIC_DIR));
+
+app.get('/api/health', (req, res) => res.json({ ok: true, time: Date.now(), count: materials.length }));
+
+app.post('/api/login', (req, res) => {
+  const { password } = req.body || {};
+  if (!password || hashPassword(String(password)) !== adminHash) {
+    return res.status(401).json({ error: '口令不正确' });
+  }
+  res.json({ token: makeToken() });
+});
+
+app.get('/api/me', (req, res) => res.json({ authed: isAuthed(req) }));
+
+app.get('/api/materials', (req, res) => {
+  res.json(materials.slice().sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))));
+});
+
+app.get('/api/materials/:id', (req, res) => {
+  const m = materials.find(x => String(x.id) === String(req.params.id));
+  if (!m) return res.status(404).json({ error: 'not found' });
+  res.json(m);
+});
+
+app.post('/api/materials', requireAuth, upload.fields([
+  { name: 'audio', maxCount: 20 },
+  { name: 'attachment', maxCount: 20 }
+]), (req, res) => {
+  const b = req.body || {};
+  const now = new Date().toISOString();
+  const id = crypto.randomUUID();
+  const audio = (req.files && req.files.audio ? req.files.audio : []).map(f => ({
+    name: f.originalname, path: 'audio/' + f.filename, size: f.size, type: f.mimetype,
+    duration: Number(b['duration_' + f.originalname]) || 0
+  }));
+  const attachments = (req.files && req.files.attachment ? req.files.attachment : []).map(f => ({
+    name: f.originalname, path: 'attachment/' + f.filename, size: f.size, type: f.mimetype
+  }));
+  const rec = {
+    id, created_at: now, updated_at: now,
+    dialect: b.dialect || '', project_code: Number(b.project_code) || 1,
+    project_name: b.project_name || '', category: b.category || 'grammar',
+    entry_name: b.entry_name || '', corpus_text: b.corpus_text || '',
+    ipa: b.ipa || '', speaker: b.speaker || '', source: b.source || '',
+    notes: b.notes || '', uploader: b.uploader || '',
+    review_status: b.review_status || '待审核',
+    audio, attachments, machine_draft: !!b.machine_draft
+  };
+  materials.push(rec);
+  saveDB();
+  res.json(rec);
+});
+
+app.patch('/api/materials/:id', requireAuth, (req, res) => {
+  const m = materials.find(x => String(x.id) === String(req.params.id));
+  if (!m) return res.status(404).json({ error: 'not found' });
+  const b = req.body || {};
+  ['dialect', 'project_code', 'project_name', 'category', 'entry_name', 'corpus_text',
+    'ipa', 'speaker', 'source', 'notes', 'uploader', 'review_status'].forEach(f => {
+    if (b[f] !== undefined) m[f] = (f === 'project_code') ? Number(b[f]) : String(b[f]);
+  });
+  if (b.machine_draft !== undefined) m.machine_draft = !!b.machine_draft;
+  m.updated_at = new Date().toISOString();
+  saveDB();
+  res.json(m);
+});
+
+app.delete('/api/materials/:id', requireAuth, (req, res) => {
+  const i = materials.findIndex(x => String(x.id) === String(req.params.id));
+  if (i >= 0) { materials.splice(i, 1); saveDB(); }
+  res.json({ ok: true });
+});
+
+app.get('/api/file/:kind/:name', (req, res) => {
+  const kind = req.params.kind === 'audio' ? 'audio' : 'attachment';
+  const name = path.basename(req.params.name);
+  const fp = path.join(UPLOAD_DIR, kind, name);
+  if (!fs.existsSync(fp)) return res.status(404).end();
+  res.sendFile(fp);
+});
+
+app.listen(PORT, () => {
+  console.log('========================================');
+  console.log('  [方言档案馆] 服务已启动');
+  console.log('  端口: ' + PORT);
+  console.log('  数据: ' + DATA_DIR);
+  console.log('  材料: ' + materials.length + ' 条');
+  console.log('========================================');
+});
