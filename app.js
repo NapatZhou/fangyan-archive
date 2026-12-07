@@ -259,8 +259,8 @@ function renderSidebar() {
     const active = route().a === d || route().page === 'dialect' && route().a === d;
     return '<a class="dlink' + (active ? ' active' : '') + '" href="#/dialect/' + encodeURIComponent(d) + '">' +
       '<span class="idx">' + String(i + 1).padStart(2, '0') + '</span>' +
-      '<span><span class="dname">' + esc(d) + '</span><span class="mini-bar"><i style="width:' + s.pct + '%"></i></span></span>' +
-      '<span class="dmeta">' + s.total + '</span></a>';
+      '<span class="dname">' + esc(d) + '</span>' +
+      '<span class="dmeta">' + (s.total ? s.total + ' 条' : '') + '</span></a>';
   }).join('');
 }
 
@@ -279,8 +279,8 @@ function renderHome() {
     '<h1>方言档案馆</h1><div class="rule"></div>' +
     '<p class="sub">10 个方言点 · 每点 22 个调查项目。文字、国际音标与录音按条对应归档，打开网址即可检索与在线试听。</p></div>' +
     banner +
-    '<div class="stat-row">' +
-      stat(s.total, '语料条目') + stat(audioTotal, '录音段数') + stat(s.projects, '已建档项目') + stat(s.pct + '%', '完成进度') +
+    '<div class="stat-row stat-three">' +
+      stat(s.total, '语料条目') + stat(audioTotal, '录音段数') + stat(s.projects, '已建档项目') +
     '</div>' + last +
     '<div class="sec-title"><span class="num">壹 · 拾</span><h2>方言点</h2><span class="line"></span><span class="badge">点击任一方言点进入 22 项调查</span></div>' +
     '<div class="grid-dialects">' + DIALECTS.map((d, i) => {
@@ -288,8 +288,7 @@ function renderHome() {
       return '<a class="dcard" href="#/dialect/' + encodeURIComponent(d) + '" style="animation-delay:' + (i * 25) + 'ms">' +
         '<div class="top"><div><span class="num">NO. ' + String(i + 1).padStart(2, '0') + '</span><h3>' + esc(d) + '</h3></div><span class="stamp">档案</span></div>' +
         '<div class="figures"><div><b>' + x.total + '</b>语料条目</div><div><b>' + x.projects + '</b>建档项目</div><div><b>' + x.audio + '</b>录音</div></div>' +
-        '<div class="progress"><i style="width:' + x.pct + '%"></i></div>' +
-        '<div class="pct"><span>完成进度</span><span>' + x.pct + '%</span></div></a>';
+        '<div class="dcard-go">进入方言点 →</div></a>';
     }).join('') + '</div>';
 }
 function stat(n, l) { return '<div class="stat"><div class="n">' + esc(n) + '</div><div class="l">' + esc(l) + '</div></div>'; }
@@ -308,13 +307,13 @@ function renderDialect(d) {
       return '<a class="pcard' + (cat === 'phonology' ? ' phon' : '') + '" href="#/project/' + encodeURIComponent(d) + '/' + p.code + '" style="animation-delay:' + (i * 18) + 'ms">' +
         '<div class="row"><span class="code">' + String(p.code).padStart(2, '0') + '</span><span class="chip ' + (cat === 'grammar' ? 'g' : 'p') + '">' + (cat === 'grammar' ? '语法条目' : '语音条目') + '</span></div>' +
         '<h3>' + esc(p.name) + '</h3>' +
-        '<div class="foot"><span>' + items.length + ' 条 · ' + withAudio + ' 段录音</span><span>' + (items.length ? Math.round(items.filter(m => m.review_status === '已审核' || m.review_status === '已完成').length / items.length * 100) : 0) + '% →</span></div></a>';
+        '<div class="foot"><span>' + items.length + ' 条材料 · ' + withAudio + ' 段录音</span><span>进入 →</span></div></a>';
     }).join('');
   };
   return '<div class="crumbs"><a href="#/">首页</a><span>›</span>' + esc(d) + '</div>' +
     '<div class="page-head"><p class="eyebrow">Dialect Point</p><h1>' + esc(d) + '</h1><div class="rule"></div>' +
     '<p class="sub">共 22 个调查项目：语法条目 19 项，语音条目 3 项。</p></div>' +
-    '<div class="stat-row">' + stat(s.total, '本点语料') + stat(s.projects, '已建档项目') + stat(s.audio, '录音段数') + stat(s.pct + '%', '完成进度') + '</div>' +
+    '<div class="stat-row stat-three">' + stat(s.total, '本点语料') + stat(s.projects, '已建档项目') + stat(s.audio, '录音段数') + '</div>' +
     '<div class="sec-title"><span class="num">Ⅰ</span><h2>语法条目</h2><span class="line"></span><span class="badge">19 项</span></div>' +
     '<div class="grid-projects">' + group('grammar') + '</div>' +
     '<div class="sec-title"><span class="num">Ⅱ</span><h2>语音条目</h2><span class="line"></span><span class="badge">3 项 · 声韵调</span></div>' +
@@ -832,11 +831,27 @@ function btnBusy(btn, busy, text) {
 }
 
 /* ---------- 初始化 ---------- */
+function showGlobalUpload() {
+  if (!canEdit()) { toast('请先点右上角「管理入口」登录后再上传', true); showAuthModal(); return; }
+  openModal('上传材料 · 选择位置',
+    '<p class="desc">先选方言点和调查项目，再填写语料与录音。</p>' +
+    '<div class="form-grid">' +
+      '<div><label class="field-label">方言点</label><select id="gu-dialect">' + DIALECTS.map(d => '<option>' + esc(d) + '</option>').join('') + '</select></div>' +
+      '<div><label class="field-label">调查项目</label><select id="gu-project">' + PROJECTS.map(p => '<option value="' + p.code + '">' + String(p.code).padStart(2, '0') + ' · ' + esc(p.name) + '</option>').join('') + '</select></div>' +
+    '</div>' +
+    '<div class="actions"><button class="btn btn-primary" id="gu-go">下一步：填写材料</button><button class="btn btn-ghost" data-close>取消</button></div>', root => {
+      const d = $('#gu-dialect', root), p = $('#gu-project', root);
+      d.value = state.lastDialect || DIALECTS[0];
+      if (state.lastProject) p.value = state.lastProject;
+      $('#gu-go', root).onclick = () => go('#/upload/' + encodeURIComponent(d.value) + '/' + p.value);
+    });
+}
 function wireGlobal() {
   $('#menu-toggle').onclick = () => { $('#sidebar').classList.add('open'); $('#scrim').hidden = false; };
   $('#sidebar-close').onclick = closeSidebar;
   $('#scrim').onclick = closeSidebar;
   $('#auth-btn').onclick = showAuthModal;
+  $('#global-upload').onclick = showGlobalUpload;
   $('#refresh-btn').onclick = () => reload(true);
   const si = $('#global-search');
   si.value = state.q;

@@ -108,6 +108,18 @@ a { color: inherit; text-decoration: none; }
 }
 .btn-top:hover { background: #e6c98c; color: var(--green); }
 .btn-top.logged { background: #e6c98c; color: var(--green); }
+.btn-upload {
+  border: 1px solid #e6c98c; background: linear-gradient(180deg, #e9cd93, #d9b468);
+  color: #173f34; font-weight: 600; border-radius: 999px; padding: 8px 16px;
+  font-size: 13px; letter-spacing: .5px; box-shadow: 0 3px 10px rgba(0,0,0,.18);
+  transition: transform .16s, filter .16s, box-shadow .16s;
+}
+.btn-upload:hover { transform: translateY(-1px); filter: brightness(1.06); box-shadow: 0 6px 16px rgba(0,0,0,.24); }
+.btn-upload:active { transform: translateY(0); }
+.stat-row.stat-three { grid-template-columns: repeat(3, 1fr); }
+.stat-row.stat-three .stat:nth-child(3)::after { background: var(--green-2); }
+.dcard-go { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 12px; color: var(--teal); font-weight: 600; letter-spacing: 1px; }
+.dcard:hover .dcard-go { color: var(--gold); }
 
 /* ---------- 布局 ---------- */
 .shell { max-width: 1560px; margin: 0 auto; display: flex; align-items: flex-start; }
@@ -391,8 +403,10 @@ textarea { resize: vertical; line-height: 1.7; }
   .brand-text strong { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .brand-text small { font-size: 9px; }
   .top-search { grid-area: search; order: 0; flex-basis: auto; max-width: none; margin: 0; }
-  .top-actions { grid-area: actions; margin-left: 0; gap: 6px; flex: 0 0 auto; }
-  .btn-top { font-size: 11px; padding: 7px 10px; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .top-actions { grid-area: actions; margin-left: 0; gap: 5px; flex: 0 0 auto; }
+  .btn-top { font-size: 11px; padding: 7px 10px; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .btn-upload { font-size: 0; padding: 8px 12px; }
+  .btn-upload::before { content: '＋ 上传'; font-size: 12px; }
   .sidebar {
     position: fixed; left: 0; top: 0; height: 100dvh; width: min(300px, 84vw); z-index: 56;
     transform: translateX(-102%); transition: transform .25s ease; box-shadow: 12px 0 40px rgba(10,30,20,.2);
@@ -402,6 +416,10 @@ textarea { resize: vertical; line-height: 1.7; }
   .sidebar-head .icon-btn { display: inline-flex; }
   .main { padding: 22px 16px 70px; }
   .stat-row { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .stat-row.stat-three { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stat-row.stat-three .stat { padding: 12px 8px; text-align: center; }
+  .stat-row.stat-three .stat .n { font-size: 20px; }
+  .stat-row.stat-three .stat .l { font-size: 10px; }
   .stat { padding: 14px 15px; }
   .stat .n { font-size: 24px; }
   .page-head h1 { font-size: 24px; }
